@@ -10,14 +10,25 @@ function publicUser(user) {
 }
 
 router.post('/register', async (req, res) => {
-  const { name, email, password, phone } = req.body || {};
-  if (typeof name !== 'string' || typeof email !== 'string' || typeof phone !== 'string' ||
-      typeof password !== 'string' || password.length < 8 || Buffer.byteLength(password) > 72) {
-    return res.status(400).json({
-      success: false,
-      message: 'Enter your name, email, phone, and a password of at least 8 characters and at most 72 bytes.',
-    });
+  const fields = req.body || {};
+  const name = typeof fields.name === 'string' ? fields.name.trim() : '';
+  const email = typeof fields.email === 'string' ? fields.email.trim().toLowerCase() : '';
+  const { password, phone } = fields;
+  const errors = [];
+  if (name.length < 2 || name.length > 80 || !/^[\p{L}][\p{L}\p{M} .'’\-]*$/u.test(name)) {
+    errors.push('Enter a full name of 2–80 characters using letters, spaces, periods, apostrophes, or hyphens.');
   }
+  if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    errors.push('Enter a valid email address.');
+  }
+  if (typeof phone !== 'string' || !/^\d{10}$/.test(phone)) {
+    errors.push('Enter a phone number with exactly 10 digits.');
+  }
+  if (typeof password !== 'string' || !password.trim() || password.length < 8 || Buffer.byteLength(password) > 72) {
+    errors.push('Enter a password with at least 8 characters and no more than 72 bytes.');
+  }
+  if (errors.length) return res.status(400).json({ success: false, message: 'Check your registration details.', errors });
+
   const user = await User.create({ name, email, phone, password: await bcrypt.hash(password, 12) });
   res.status(201).json({ success: true, user: publicUser(user) });
 });

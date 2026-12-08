@@ -8,6 +8,7 @@ const homeByRole = {
   doctor: '/doctor',
   admin: '/admin',
 };
+const namePattern = "[\\p{L}][\\p{L}\\p{M} .'’\\-]*";
 
 export default function LoginPage() {
   const { user, login } = useAuth();
@@ -27,6 +28,15 @@ export default function LoginPage() {
     const fields = Object.fromEntries(new FormData(event.currentTarget));
     try {
       if (registering) {
+        fields.name = fields.name.trim();
+        if (fields.name.length < 2) {
+          setError('Enter a full name with at least 2 characters.');
+          return;
+        }
+        if (!fields.password.trim() || fields.password.length < 8 || new TextEncoder().encode(fields.password).length > 72) {
+          setError('Enter a password with at least 8 characters and no more than 72 bytes.');
+          return;
+        }
         await api('/auth/register', { method: 'POST', body: fields });
         setRegistering(false);
         setNotice('Account created. Sign in to book a visit.');
@@ -58,10 +68,13 @@ export default function LoginPage() {
       <div className="panel login-panel">
         <h2>{registering ? 'Create a patient account' : 'Sign in'}</h2>
         <form key={String(registering)} onSubmit={submit}>
-          {registering && <label>Full name<input name="name" autoComplete="name" required /></label>}
-          <label>Email address<input name="email" type="email" autoComplete="email" required /></label>
-          {registering && <label>Phone number<input name="phone" type="tel" autoComplete="tel" pattern="[0-9]{10}" required /></label>}
-          <label>Password<input name="password" type="password" autoComplete={registering ? 'new-password' : 'current-password'} minLength={registering ? 8 : undefined} required /></label>
+          {registering && <label>Full name<input name="name" autoComplete="name" minLength={2} maxLength={80}
+            pattern={namePattern} title="Use letters, spaces, periods, apostrophes, or hyphens." required /></label>}
+          <label>Email address<input name="email" type="email" autoComplete="email" maxLength={registering ? 254 : undefined} required /></label>
+          {registering && <label>Phone number<input name="phone" type="tel" inputMode="numeric" autoComplete="tel-national"
+            pattern="[0-9]{10}" title="Enter exactly 10 digits." required /></label>}
+          <label>Password<input name="password" type="password" autoComplete={registering ? 'new-password' : 'current-password'}
+            minLength={registering ? 8 : undefined} title={registering ? 'Use at least 8 characters.' : undefined} required /></label>
           {error && <p className="message error" role="alert">{error}</p>}
           {notice && <p className="message success" role="status">{notice}</p>}
           <button className="button primary" disabled={busy}>{busy ? 'Please wait…' : registering ? 'Create account' : 'Sign in'}</button>

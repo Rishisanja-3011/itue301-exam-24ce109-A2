@@ -30,6 +30,8 @@ Visit `http://localhost:5173`. The default API base is `http://localhost:4000/ap
 
 Create one patient account through the app and a second account for the doctor demo. In Atlas Data Explorer, open `medislot.User` and change the second user's `role` to `doctor`. To give a named doctor their own queue, set that user's `doctorId` to the matching `medislot.Doctor` document's ObjectId. Sign in again after changing these fields. Public registration always creates a patient.
 
+Patient registration validates the full name, email address, eight-character minimum password, and ten-digit phone number. The API normalizes the email and rejects duplicate accounts.
+
 Open separate tabs for the patient and doctor. The Doctor Panel opens on **Today**, where you can check in patients, start consultations, and complete visits. **Upcoming** shows future bookings. **History** shows past and completed visits. Completing a visit opens its history view. The doctor queue and My Appointments refresh every five seconds, with doctor status changes taking priority over a background refresh.
 
 ## REST endpoints
@@ -66,8 +68,8 @@ The appointment queue accepts `?view=today`, `?view=upcoming`, or `?view=history
 
 | Doctor Panel import | Main JS (kB) | Gzip (kB) |
 | --- | ---: | ---: |
-| Eager | 283.65 | 89.28 |
-| Lazy | 279.22 | 88.21 |
+| Eager | 284.19 | 89.55 |
+| Lazy | 279.76 | 88.49 |
 
 Vite emitted a separate 4.53 kB DoctorPanel chunk (1.79 kB gzip). The lazy import reduced the main JavaScript bundle by about 4.43 kB.
 
