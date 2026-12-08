@@ -3,5 +3,10 @@ const visitTypes = ['in-person', 'video'];
 const visitStages = ['booked', 'checked-in', 'in-consultation', 'completed'];
 const blockingStatuses = [...visitStages];
 const statuses = [...visitStages, 'cancelled'];
+const clinicDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Kolkata' });
 
-module.exports = { timeSlots, visitTypes, visitStages, blockingStatuses, statuses };
+function clinicToday() {
+  return new Date(clinicDate.format() + 'T00:00:00.000Z');
+}
+
+module.exports = { timeSlots, visitTypes, visitStages, blockingStatuses, statuses, clinicToday };

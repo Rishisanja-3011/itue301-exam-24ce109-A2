@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
 import { useAuth } from '../AuthContext';
+import { displayDate } from '../components/AppointmentCard';
 
 const timeSlots = ['09:00', '09:30', '10:00', '10:30', '11:00', '11:30', '12:00', '12:30'];
 const rupees = new Intl.NumberFormat('en-IN', {
@@ -9,6 +10,12 @@ const rupees = new Intl.NumberFormat('en-IN', {
   currency: 'INR',
   minimumFractionDigits: 0,
 });
+
+function displayTime(timeSlot) {
+  const [hours, minutes] = timeSlot.split(':');
+  const hour = Number(hours);
+  return `${hour % 12 || 12}:${minutes} ${hour < 12 ? 'AM' : 'PM'}`;
+}
 
 export default function BookAppointmentPage() {
   const { token, logout } = useAuth();
@@ -21,7 +28,7 @@ export default function BookAppointmentPage() {
   const [visitType, setVisitType] = useState('in-person');
   const [booking, setBooking] = useState(false);
   const [bookingError, setBookingError] = useState('');
-  const [appointmentNo, setAppointmentNo] = useState('');
+  const [confirmedAppointment, setConfirmedAppointment] = useState(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -48,7 +55,10 @@ export default function BookAppointmentPage() {
       const { appointment } = await api('/appointments', {
         method: 'POST', token, body: { doctorId, date, timeSlot, visitType },
       });
-      setAppointmentNo(appointment.appointmentNo);
+      setConfirmedAppointment({
+        ...appointment,
+        doctorName: appointment.doctorName || doctor?.name || 'Doctor unavailable',
+      });
     } catch (failure) {
       if (failure.status === 401) logout();
       else setBookingError(failure.message);
@@ -57,15 +67,23 @@ export default function BookAppointmentPage() {
     }
   }
 
-  if (appointmentNo) {
+  if (confirmedAppointment) {
+    const { appointmentNo, doctorName, date, timeSlot, visitType, fee } = confirmedAppointment;
     return (
       <section className="narrow" aria-labelledby="booking-confirmation">
         <div className="page-heading">
-          <h1 id="booking-confirmation">Appointment booked</h1>
+          <h1 id="booking-confirmation">Appointment confirmed</h1>
         </div>
         <div className="panel">
-          <p className="message success" role="status">Booking reference <strong>{appointmentNo}</strong></p>
-          <Link className="button primary" to="/my-appointments">View appointments</Link>
+          <dl className="confirmation-details">
+            <div className="confirmation-reference"><dt>Appointment No.</dt><dd>{appointmentNo}</dd></div>
+            <div><dt>Doctor</dt><dd>{doctorName}</dd></div>
+            <div><dt>Date</dt><dd><time dateTime={date.slice(0, 10)}>{displayDate(date)}</time></dd></div>
+            <div><dt>Time</dt><dd>{displayTime(timeSlot)}</dd></div>
+            <div><dt>Visit type</dt><dd>{visitType === 'video' ? 'Video' : 'In person'}</dd></div>
+            <div className="confirmation-fee"><dt>Consultation fee</dt><dd>{rupees.format(fee)}</dd></div>
+          </dl>
+          <Link className="button primary" to="/my-appointments">View my appointments</Link>
         </div>
       </section>
     );

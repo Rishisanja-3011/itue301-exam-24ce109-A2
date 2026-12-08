@@ -6,9 +6,10 @@ const authGuard = require('../middleware/authGuard');
 const authorize = require('../middleware/authorize');
 const validateAppointment = require('../middleware/validateAppointment');
 const appointmentEvents = require('../events/appointmentEvents');
-const { visitStages, blockingStatuses } = require('../appointmentRules');
+const { visitStages, blockingStatuses, clinicToday } = require('../appointmentRules');
 
 const router = express.Router();
+const activeVisitStages = visitStages.slice(0, -1);
 
 async function patientConflictMessage(filter) {
   const booking = await Appointment.findOne(filter).select('doctorId').populate('doctorId', 'name').lean();
@@ -50,7 +51,10 @@ router.post('/', authGuard, authorize('patient'), validateAppointment, async (re
   appointmentEvents.emit('appointment-booked', {
     appointmentNo: appointment.appointmentNo, doctorName: doctor.name, date, timeSlot,
   });
-  res.status(201).json({ success: true, appointment: appointment.toObject({ useProjection: true }) });
+  res.status(201).json({
+    success: true,
+    appointment: { ...appointment.toObject({ useProjection: true }), doctorName: doctor.name },
+  });
 });
 
 router.get('/my', authGuard, authorize('patient'), async (req, res) => {
@@ -60,11 +64,22 @@ router.get('/my', authGuard, authorize('patient'), async (req, res) => {
 });
 
 router.get('/queue', authGuard, authorize('doctor'), async (req, res) => {
-  const filter = { status: { $in: visitStages } };
+  const view = req.query.view ?? 'today';
+  const today = clinicToday();
+  const views = {
+    today: { date: today, status: { $in: activeVisitStages } },
+    upcoming: { date: { $gt: today }, status: 'booked' },
+    history: { status: { $in: visitStages }, $or: [{ date: { $lt: today } }, { status: 'completed' }] },
+  };
+  if (typeof view !== 'string' || !Object.hasOwn(views, view)) {
+    return res.status(400).json({ success: false, message: 'Choose today, upcoming, or history.' });
+  }
+  const filter = views[view];
   if (req.user.doctorId) filter.doctorId = req.user.doctorId;
+  const direction = view === 'history' ? -1 : 1;
   const appointments = await Appointment.find(filter)
     .select('appointmentNo patientId doctorId date timeSlot visitType status')
-    .sort({ date: 1, timeSlot: 1 })
+    .sort({ date: direction, timeSlot: direction })
     .populate('patientId', 'name')
     .populate('doctorId', 'name');
   res.set('Cache-Control', 'no-store').json({ success: true, appointments });
@@ -95,14 +110,19 @@ router.patch('/:id/status', authGuard, authorize('doctor'), async (req, res) => 
 
   const filter = { _id: req.params.id };
   if (req.user.doctorId) filter.doctorId = req.user.doctorId;
+  const today = clinicToday();
   const appointment = await Appointment.findOneAndUpdate(
-    { ...filter, status: visitStages[index - 1] },
+    { ...filter, date: today, status: visitStages[index - 1] },
     { status },
     { new: true },
   );
   if (appointment) return res.json({ success: true, appointment });
-  if (!(await Appointment.exists(filter))) {
+  const existing = await Appointment.findOne(filter).select('date').lean();
+  if (!existing) {
     return res.status(404).json({ success: false, message: 'Appointment not found.' });
+  }
+  if (existing.date?.getTime() !== today.getTime()) {
+    return res.status(400).json({ success: false, message: 'Only appointments scheduled for today can be updated.' });
   }
   res.status(400).json({ success: false, message: 'Appointments must move forward one stage at a time.' });
 });

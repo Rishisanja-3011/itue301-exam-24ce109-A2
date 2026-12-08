@@ -1,5 +1,5 @@
 const mongoose = require('mongoose');
-const { timeSlots, visitTypes } = require('../appointmentRules');
+const { timeSlots, visitTypes, clinicToday } = require('../appointmentRules');
 
 module.exports = function validateAppointment(req, res, next) {
   const { doctorId, date, timeSlot, visitType } = req.body || {};
@@ -11,8 +11,7 @@ module.exports = function validateAppointment(req, res, next) {
   }
 
   const appointmentDate = new Date(date + 'T00:00:00.000Z');
-  const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Kolkata' }).format();
-  if (Number.isNaN(+appointmentDate) || appointmentDate.toISOString().slice(0, 10) !== date || date < today) {
+  if (Number.isNaN(+appointmentDate) || appointmentDate.toISOString().slice(0, 10) !== date || appointmentDate < clinicToday()) {
     return reject('Choose a valid date on or after today.');
   }
   if (!timeSlots.includes(timeSlot)) return reject('Select one of the listed time slots.');

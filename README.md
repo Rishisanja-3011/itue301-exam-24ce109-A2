@@ -30,7 +30,7 @@ Visit `http://localhost:5173`. The default API base is `http://localhost:4000/ap
 
 Create one patient account through the app and a second account for the doctor demo. In Atlas Data Explorer, open `medislot.User` and change the second user's `role` to `doctor`. To give a named doctor their own queue, set that user's `doctorId` to the matching `medislot.Doctor` document's ObjectId. Sign in again after changing these fields. Public registration always creates a patient.
 
-Open separate tabs for the patient and doctor. After a patient books, use **Check in**, **Start consultation**, and **Complete visit** in the Doctor Panel. Each successful update opens the corresponding queue tab. My Appointments updates its status badges automatically every five seconds.
+Open separate tabs for the patient and doctor. The Doctor Panel opens on **Today**, where you can check in patients, start consultations, and complete visits. **Upcoming** shows future bookings. **History** shows past and completed visits. Completing a visit opens its history view. The doctor queue and My Appointments refresh every five seconds, with doctor status changes taking priority over a background refresh.
 
 ## REST endpoints
 
@@ -58,16 +58,18 @@ A patient can have one non-cancelled visit per date and time, regardless of the 
 
 For an admin update, send `consultationFee`, `isAvailable`, or both to `PATCH /doctors/:id/settings`. Saving clears the doctor-list cache. New bookings use the saved consultation fee and availability.
 
+The appointment queue accepts `?view=today`, `?view=upcoming`, or `?view=history` and defaults to today. The API only accepts status updates on the scheduled appointment date in Asia/Kolkata. Patient booking confirmation shows the values returned with the saved booking, including the final fee.
+
 ## Performance evidence
 
 ### Task 2 — frontend bundle
 
 | Doctor Panel import | Main JS (kB) | Gzip (kB) |
 | --- | ---: | ---: |
-| Eager | 281.62 | 88.76 |
-| Lazy | 278.28 | 88.02 |
+| Eager | 283.65 | 89.28 |
+| Lazy | 279.22 | 88.21 |
 
-Vite emitted a separate 3.51 kB DoctorPanel chunk (1.43 kB gzip). The lazy import reduced the main JavaScript bundle by about 3.34 kB.
+Vite emitted a separate 4.53 kB DoctorPanel chunk (1.79 kB gzip). The lazy import reduced the main JavaScript bundle by about 4.43 kB.
 
 Run `npm.cmd run build` in `frontend` for the lazy build. To reproduce the eager baseline, temporarily replace the dynamic import in `src/main.jsx` with a static import of the same Doctor Panel and rebuild. Restore the dynamic import and rebuild before previewing.
 
@@ -79,10 +81,10 @@ Measured with Newman's Postman collection runner against the local API and a tem
 
 | Response header | Trial 1 (ms) | Trial 2 (ms) | Trial 3 (ms) | Average (ms) |
 | --- | ---: | ---: | ---: | ---: |
-| `X-Cache: MISS` | 9 | 9 | 7 | 8.33 |
-| `X-Cache: HIT` | 3 | 2 | 7 | 4.00 |
+| `X-Cache: MISS` | 5 | 4 | 3 | 4.00 |
+| `X-Cache: HIT` | 2 | 3 | 4 | 3.00 |
 
-Cache hits averaged 4.00 ms because they served the doctor list from memory and skipped the MongoDB query, while misses averaged 8.33 ms.
+Cache hits averaged 3.00 ms because they served the doctor list from memory and skipped the MongoDB query, while misses averaged 4.00 ms.
 
 To reproduce in Postman, toggle a doctor's availability with the authenticated PATCH endpoint, then send two GET requests to `/api/v1/doctors` within 60 seconds. The first should show `X-Cache: MISS` and the second `X-Cache: HIT`. Repeat for three pairs.
 
@@ -91,12 +93,14 @@ To reproduce in Postman, toggle a doctor's availability with the authenticated P
 The same test run recorded this API console output:
 
 ```text
-[REMINDER] start 2026-12-08T08:28:15.918Z MS-c5d5b9f1-d96c-4962-8c7c-7be543f86e24 Dr. Anaya Patel 2026-12-10 09:00
-[POST] [/api/v1/appointments] [201] [35.87 ms]
-[REMINDER] done 2026-12-08T08:28:17.933Z MS-c5d5b9f1-d96c-4962-8c7c-7be543f86e24
+[REMINDER] start 2026-12-08T09:44:11.840Z MS-166731ae-f0a5-48e3-916d-560229657d41 Dr. Anaya Patel 2026-12-09 11:00
+[POST] [/api/v1/appointments] [201] [5.10 ms]
+[POST] [/api/v1/appointments] [409] [4.06 ms]
+[POST] [/api/v1/appointments] [400] [0.70 ms]
+[REMINDER] done 2026-12-08T09:44:13.852Z MS-166731ae-f0a5-48e3-916d-560229657d41
 ```
 
-The booking response finished in 35.87 ms. The simulated reminder completed about two seconds after it started.
+The booking response finished in 5.10 ms. The simulated reminder completed about two seconds after it started.
 
 ### Scaling across three API instances
 
